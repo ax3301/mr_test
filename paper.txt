@@ -1,0 +1,1237 @@
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+Contents lists available at ScienceDirect
+
+Journal of Cardiovascular Magnetic Resonance
+journal homepage: www.sciencedirect.com/journal/jocmr
+
+Original research
+
+FlowMRI-Net: A generalizable self-supervised 4D flow MRI
+reconstruction network
+
+]]
+
+]]
+]]]]]]
+
+Luuk Jacobsa, , Marco Piccirellib, Valery Vishnevskiya, Sebastian Kozerkea
+⁎
+
+a
+b
+
+Institute for Biomedical Engineering, University and ETH Zurich, Zurich, Switzerland
+Department of Neuroradiology, University Hospital Zurich, Zurich, Switzerland
+
+A R T I C L E
+
+I N F O
+
+Keywords:
+4D flow MRI
+Aorta
+Cerebrovasculature
+Deep learning
+Reconstruction
+
+A B S T R A C T
+
+Background: Image reconstruction from highly undersampled four-dimensional (4D) flow magnetic resonance
+imaging (MRI) data can be very time-consuming and may result in significant underestimation of velocities
+depending on regularization, thereby limiting the applicability of the method. The objective of the present work
+was to develop a generalizable self-supervised deep learning-based framework for fast and accurate re­
+construction of highly undersampled 4D flow MRI and to demonstrate the utility of the framework for aortic and
+cerebrovascular applications.
+Methods: The proposed deep-learning-based framework, called FlowMRI-Net, employs physics-driven unrolled
+optimization using a complex-valued convolutional recurrent neural network and is trained in a self-supervised
+manner. The generalizability of the framework is evaluated using aortic and cerebrovascular 4D flow MRI ac­
+quisitions acquired on systems from two different vendors for various undersampling factors (R = 8, 16, 24) and
+compared to compressed sensing locally low rank (CS-LLR) reconstructions. Evaluation includes an ablation
+study and a qualitative and quantitative analysis of image and velocity magnitudes.
+Results: FlowMRI-Net outperforms CS-LLR for aortic 4D flow MRI reconstruction, resulting in significantly lower
+vectorial normalized root mean square error and mean directional errors for velocities in the thoracic aorta.
+Furthermore, the feasibility of FlowMRI-Net’s generalizability is demonstrated for cerebrovascular 4D flow MRI
+reconstruction. Reconstruction times ranged from 3 to 7 min on commodity central processing unit/graphical
+processing unit hardware.
+Conclusion: FlowMRI-Net enables fast and accurate reconstruction of highly undersampled aortic and cere­
+brovascular 4D flow MRI, with possible applications to other vascular territories.
+
+1. Introduction
+Four-dimensional (4D) flow magnetic resonance imaging (MRI) fa­
+cilitates quantification of 4D (three-dimensional [3D] + time) blood
+flow dynamics [1], from which various hemodynamic parameters can
+be inferred such as wall shear stress [2], pressure gradients [3], and
+pulse wave velocity [4], with applications including the cardiovascular
+system (aorta, pulmonary arteries, abdomen, and liver), heart (atria,
+
+ventricles, and coronary arteries), and head/neck (carotid arteries and
+cerebral arteries and veins) [5]. However, clinical adaptation of 4D
+flow MRI [6,7] has been hampered by its long scan time, particularly
+for smaller vasculatures that require higher spatial resolutions for ac­
+curate flow quantification.
+Historically, scan times of MRI acquisitions have been successfully
+reduced by undersampling the acquired data and resolving the resulting
+aliasing artifacts using traditional reconstruction algorithms such as
+
+Abbreviations: 2D, two-dimensional; 3D, three-dimensional; 4D, four-dimensional; AP, anteroposterior; CNN, convolutional neural network; CPU, central pro­
+cessing unit; CS, compressed sensing; DC, data consistency; DL, deep learning; FA, flip angle; FH, feet-head; FOV, field of view; GPU, graphical processing unit; ICA,
+internal carotid artery; LLR, locally low rank; MCA, middle carotid artery; MRI, magnetic resonance imaging; PCA, posterior carotid artery; PI, parallel imaging; R,
+undersampling factor; REF, reference image; RL, right-left; ROI, region of interest; SNR, signal-to-noise ratio; TE, echo time; TR, repetition time; VENC, velocity
+encoding; VN, variational network; WA, weighted averaging; SSDU, self-supervised learning via data undersampling; VS, variable splitting; CRNN, convolutional
+recurrent neural network; ReLU, rectified linear unit; LMCA/RMCA, left/right middle cerebral artery; LICA/RICA, left/right internal carotid artery; nRMSE, nor­
+malized root mean square error; mDirErr, mean directional error; 5D, five-dimensional
+⁎
+Corresponding author.
+E-mail address: ljacobs@ethz.ch (L. Jacobs).
+https://doi.org/10.1016/j.jocmr.2025.101913
+Received 10 March 2025; Received in revised form 24 April 2025; Accepted 14 May 2025
+1097-6647/© 2025 The Authors. Published by Elsevier Inc. on behalf of Society for Cardiovascular Magnetic Resonance. This is an open access article under the CC
+BY license (http://creativecommons.org/licenses/by/4.0/).
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+parallel imaging (PI) [8–10] and compressed sensing (CS) [11]
+methods, which exploit redundancies among multi-channel coils and
+compressibility of images, respectively. Although these methods could
+be used for frame-by-frame reconstruction of dynamic MRI, methods
+that also exploit temporal redundancies, such as k-t BLAST
+(Broad‐use Linear Acquisition Speed-up Technique) [12] and its tem­
+porally constrained extension k-t PCA (Principal Component Analysis)
+[13] have been shown to improve MRI reconstruction performance,
+including flow quantification [14,15].
+More recently, deep learning (DL)-based reconstructions have been
+demonstrated to enable even higher undersampling rates and/or faster
+reconstruction times, by exploiting redundancies that are implicitly
+learned from the acquired data [16]. Although a conceptually
+straightforward end-to-end mapping between undersampled k-space
+and fully-sampled image could be learned, this requires large amounts
+of paired data for training and does not take the known imaging physics
+into account [17]. Currently, the state-of-the-art is defined by unrolled
+optimization algorithms using physics-driven DL, pioneered by the
+variational network (VN) approach [18], which combines the expres­
+siveness of DL with the robustness of traditional optimization algo­
+rithms [19]. Subsequently, FlowVN was developed for 4D flow MRI
+reconstruction, which trains an improved VN in a supervised manner
+using PI-reconstructed images as reference [20]. For aortic stenosis
+patients, it was shown that the relative error of velocity magnitudes for
+10-fold retrospectively undersampled data was lower for FlowVN vs.
+CS‐LLR (locally low rank), with reconstruction times of 21 s vs 10 min,
+respectively. However, FlowVN’s applications are limited to relatively
+small k-space matrices, such as its demonstrated aortic Cartesian 4D
+flow MRI use case, due to 1) high graphical processing unit (GPU)
+memory demands and 2) reliance on reference data.
+Recent developments in DL training strategies can be used to
+overcome these limitations and improve generalizability. First,
+memory-efficient learning strategies [21], such as gradient check­
+pointing [22], can be used to lower GPU memory demands that come
+with training unrolled networks and generalize applications to largescale multidimensional data [19]. Second, self-supervised learning
+strategies can aid to generalize to applications where high-quality re­
+ference data are impractical or even infeasible to acquire, for example,
+due to higher spatial and/or temporal resolution or multiple velocity
+encodings (VENC) [23–25]. The recently proposed self-supervised
+learning via data undersampling (SSDU) [26] splits the undersampled
+data into two disjoint sets, one for network input and one for defining
+the training loss. SSDU and its multi-mask extension [27] have been
+successfully applied for reconstructions of various cardiac MRI appli­
+cations [28–31], but not for 4D flow MRI.
+In the present work, we propose FlowMRI-Net for generalizable 4D
+flow MRI reconstruction from highly undersampled data within clini­
+cally feasible time budgets. We demonstrate its generalizability ob­
+tained by modern memory-efficient and self-supervised learning stra­
+tegies for aortic and cerebrovascular 4D flow MRI. Besides its improved
+generalizability, superior velocity quantification is achieved relative to
+state-of-the-art CS and VN-based approaches via the novel exploitation
+of redundancies in velocity‐encoding dimensions using complex-valued
+convolutions.
+
+respectively. Because of the high dimensionality of x, undersampling in
+k-space is required to make the acquisition time clinically feasible. Let
+Q (i
+{1, …, NC }, Q
+P ) represent the undersampled k-space
+yi
+measured by the i-th out of NC receiver coils. The forward MRI acqui­
+sition process can then be modeled as
+(1)
+
+yi = Ei x = D Si x,
+
+with forward encoding operator Ei , consisting of the i-th coil sensitivity
+NX × NY × NZ
+, spatial Fourier transform F, and undersampling
+maps Si
+mask given by the diagonal matrix D. To reconstruct x from y, the re­
+sulting ill-posed inverse problem can be solved using the following
+unconstrained optimization:
+NC
+
+argmin
+x
+
+yi 22 + R (x ),
+
+D Si x
+
+2 i=1
+
+(2)
+
+with weight λ balancing the data consistency (DC) and regulariza­
+tion R.
+2.1. MR image reconstruction using unrolled network
+To solve Eq. (2), we use the variable splitting algorithm with
+quadratic penalties as proposed for VS‐Net (variable splitting network)
+[33] by introducing two auxiliary variables wi and z with quadratic
+penalty weights and , respectively:
+NC
+
+argmin
+x , z , wi
+
+yi 22 + R (z ) +
+
+D wi
+
+2 i= 1
+
+Nc
+
+2 i=1
+
+wi
+
+Si x 22 +
+
+2
+
+x
+
+z 22 .
+
+(3)
+This formulation decouples the regularization from the DC term and
+prevents any dense matrix inversions later. To solve this multivariable
+optimization problem, alternate minimization over x , wi , and z is
+performed:
+
+z n = argmin
+z
+
+2
+
+win = argmin
+wi
+
+x n = argmin
+x
+
+z 22 + R (z ),
+
+xn 1
+NC
+
+2 i=1
+Nc
+
+2 i=1
+
+D wi
+
+win
+
+yi 22 +
+
+Si x 22 +
+
+2
+
+(4a)
+Nc
+
+2 i=1
+
+x
+
+wi
+
+Si x n 1 22 ,
+
+(4b)
+
+z n 22 ,
+
+(4c)
+
+{1, …, N } denoting the n -th iteration and
+with n
+being in­
+itialized as a zero-filled reconstruction, where Eq. (4a) is the proximal
+operator of the prior ℛ and Eqs. (4b) and (4c) have closed-form solu­
+tions:
+
+x0
+
+(5a)
+
+z n = proxR (x n 1),
+
+win =
+
+xn =
+
+1 ((
+
+Nc
+i=1
+
+DT D + I ) 1 ( DT yi +
+1
+
+SiH Si +
+
+Nc
+
+I
+i=1
+
+Si x n 1)),
+
+SiH wik + z n .
+
+(5b)
+
+(5c)
+
+Here, Eq. (5a) can be defined as a learnable denoising operation
+using a neural network (denoising block). Note that the inversions in Eqs.
+(5b) and (5c) are performed on diagonal matrices, making them ele­
+ment-wise operations. When defining noise level n = + per iteration
+n , Eq. (5b) turns into a coil-wise weighted averaging that sums the
+n) F S x n 1
+measured k-space nyi and reconstructed k-space (1
+for
+i
+sampled (Djj = 1) points and copies the reconstructed k-space F Si x n 1
+for unsampled (Djj = 0 ) points (DC block). Similarly, when defining
+weighting µn = + per iteration n and assuming normalized Si , Eq.
+(5c) turns into a weighted averaging that sums the output of the de­
+N
+noising block µn i =c1 SiH win and DC block (1 µn ) z n (weighted-aver­
+aging [WA] block). The denoising, DC, and WA blocks are repeated for a
+fixed number of N units in the unrolled network, where both n and µn
+
+2. Methods
+The standard way to encode a time-resolved 3D velocity-vector field
+is using a four-point referenced encoding scheme, with three scans
+encoding the velocity of each Cartesian direction independently in the
+phase of the signal using a bipolar gradient and one non-VENC scan
+measuring the background phase (number of VENC NV = 4 ) [32]. The
+velocity field can then be extracted from the phase difference of these
+P
+resulting complex-valued magnetic resonance (MR) images x
+(P = NV × NT × NX × NY × NZ ), with number of cardiac bins NT and
+number of sampling points in x , y , and z direction NX , NY , and NZ ,
+2
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+are real-valued learnable parameters per unit n and are passed through
+a Sigmoid function to guarantee proper averaging.
+
+coils were performed using the Berkeley Advanced Reconstruction
+Toolbox [37]. All velocity encodings were acquired in an interleaved
+manner and jointly reconstructed by using them as feature channels of
+the network input, which allows their redundancies to be exploited
+[38]. Note that the real and imaginary components do not need to be
+separated in the feature channel dimension because FlowMRI-Net is
+complex-valued, which was found to be particularly beneficial for
+phase-focused applications [39]. Because only a small subset of each
+cerebrovascular volume contains voxels with motion/flow, an auto­
+matic sliding threshold segmentation [40] was performed on the timeaveraged complex difference volumes [41] and only slices with more
+than 0.2% vessel content were considered for training.
+
+2.2. Data acquisition
+Aortic data [34] were acquired in 15 volunteers (age = 28.1 ± 3.9
+years, m/f = 2/3) after written informed consent and according to
+institutional and ethical guidelines on a Philips Ambition 1.5T system
+(Philips Healthcare, Best, the Netherlands) with a 28-channel cardiac
+coil using a retrospectively electrocardiogram-triggered four-point re­
+ferenced phase-contrast gradient-echo sequence during free breathing.
+The sagittal oblique field-of-view (FOV) = 360 mm × 228–298 mm ×
+60 mm (minimized in phase-encoding direction to maximize scan effi­
+ciency while preventing fold-over) covered the thoracic aorta, using an
+acquired spatial resolution of 2.5 mm × 2.5 mm × 2.5 mm, an ac­
+quired temporal resolution of 48.9 ms, VENC = 150 cm/s, echo time
+(TE) = 3.1 ms, repetition time (TR) = 5.4 ms, and flip angle (FA) =
+15°. 3D Cartesian elliptical pseudo-spiral golden angle data were ac­
+quired for approximately 1 hour per volunteer, from which three
+equally populated respiratory bins were extracted using the Philips
+VitalEye camera [35], where only the end-expiratory bin was con­
+sidered in this work as this is the most reproducible state during free
+breathing, resulting in an effective undersampling factor between 3 and
+4, depending on heartrate and FOV. Binning into three respiratory
+states was empirically found to be the optimal trade-off between lim­
+iting respiratory motion and the effective undersampling factor. A CSbased reconstruction (refer to Section 2.5 for more details) of these
+relatively densely sampled data was used for evaluation. Due to the
+golden angle sampling, paired prospectively-undersampled scans could
+be extracted from the acquisition by omitting the last number of
+readouts, depending on the desired undersampling factor
+(Supplementary Materials). As an additional reference, a fully sampled
+two-point two-dimensional (2D) referenced phase-contrast gradientecho was acquired for each of the Cartesian directions during breathholding. The axial slice with a FOV = 350 mm × 200–425 mm (max­
+imized in phase-encoding direction to maximize the signal-to-noise
+ratio [SNR]) cuts the ascending and descending aorta at the level of the
+right pulmonary trunk, using an acquired spatial resolution of 2.5 mm
+× 2.5 mm × 8 mm, an a temporal resolution of 45.8 ms, VENC =
+150 cm/s, TE = 2.6 ms, TR = 4.5 ms, and FA = 15°.
+Cerebrovascular data [34] were acquired in 10 volunteers (age =
+25.2 ± 3.1 years, m/f = 3/2) after written informed consent and ac­
+cording to institutional and ethical guidelines on a Siemens Vida 3T
+system (Siemens Healthineers, Erlangen, Germany) with a 64-channel
+head-neck coil using a retrospectively peripheral pulse unit-triggered
+four-point referenced phase-contrast gradient-echo sequence. The axi­
+ally oblique FOV = 240 mm × 183 mm × 64 mm covered the circle of
+Willis and the confluence of sinuses, using an acquired spatial resolu­
+tion of 0.8 mm × 0.8 mm × 0.8 mm, an acquired temporal resolution
+of 55.8 ms, VENC = 100 cm/s, TE = 4.14 ms, TR = 6.98 ms, and FA =
+13°. Each volunteer was scanned using a 3D Cartesian eight-fold
+pseudo-random sampling pattern, taking approximately 19 min de­
+pending on heart rate. One volunteer was also scanned using a two-fold
+generalized autocalibrating partial parallel acquisition (GRAPPA) [9]
+with 54 reference lines and a reduced FOV = 240 mm × 171 mm ×
+48 mm, requiring an hour, which was used as a reference to test re­
+construction fidelity.
+
+2.4. Network architecture and training
+The proposed unrolled network architecture and its self-supervised
+training scheme can be seen in Fig. 1a (Section 2.1). For the denoising
+block, we adopted a variation of the convolutional recurrent neural
+network (CRNN)-MRI [42], with four bidirectional CRNN layers that
+evolve recurrence over both temporal and iteration dimensions and one
+CNN layer. We used 2D complex-valued convolutions applied over
+spatial y, z dimensions with kernel size k = 3, number of filters f = 25,
+and N = 10 unrolling units that share their weights and biases. The
+complex-valued phase-preserving modReLU, a modified rectified linear
+unit (ReLU) [43] proposed for complex-valued RNNs, is used as an
+activation function [44]:
+z
+
+mod ReLU (z ) =
+
+(|z| + b) |z| , if |z| + b
+0
+
+0
+
+, if |z| + b < 0
+
+,
+
+(6)
+
+where b is a real-valued bias parameter learnable for each feature map.
+The input of this denoising block is summed with its output by a re­
+sidual connection. In parallel, the input is fed to the DC block, whose
+output is merged with the output of the denoising block in the WA
+block. The learnable noise levels n (for DC layers) and learnable
+weights µn (for WA layers) for each unrolling unit n can be seen in
+Fig. 1b. Similar patterns can be seen for aortic and cerebrovascular
+reconstructions at different undersampling factors: an initial decrease in
+n with every unrolling unit resulting in an increased weight of the
+acquired samples during DC, with more weight on the predicted sam­
+ples for the final layers, and a gradual decrease of µn in the WA layers
+resulting in increasingly more weight on the DC output compared to the
+denoising block output.
+To lower GPU memory demands at the cost of training time, gra­
+dient checkpointing was used per unrolling unit to recompute inter­
+mediate activations during backpropagation rather than saving them all
+during the forward pass [22]. Furthermore, tensors that were saved in
+the forward pass can be offloaded and stored on the central processing
+units (CPUs) [45].
+Given the acquired k-space y and estimated coil sensitivities S , the
+sampled locations are partitioned into two disjoint sets and . The
+zero-filled image of the first set, computed using the adjoint E H of the
+forward operator E , was used as network input and its k-space y was
+used for DC. The k-space of the second set y was used for defining
+the loss. The partitioning was performed using uniform random sam­
+pling with an 80/20 split, where set
+always contained the circular
+center of k-space with radius 3 for training stability. Additionally,
+samples that differ only in velocity‐encoding compared to samples in
+were also included into
+as this was empirically found to reduce re­
+construction artifacts. Note that during inference, no partitioning is
+necessary and y can be used as network input. In the original multimask SSDU setup [27], each partition was randomly repeated for a
+fixed number of times per measurement, where too many partitions
+(considered to be data augmentations) resulted in overfitting [46].
+However, such overfitting was never observed in any of our experi­
+ments, attributable to the relatively small number of learnable
+
+2.3. Data pre-processing
+The raw aortic and cerebrovascular data were parsed using PRecon
+(GyroTools LLC, Zurich, Switzerland) and twixtools [36], respectively.
+The complex-valued Cartesian k-space data y were acquired with a
+fully sampled readout dimension, allowing the k-space to be split into
+NX subvolumes. Estimation of coil sensitivities S from the time-aver­
+aged k-space data and subsequent compression into NC = 10 virtual
+3
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+Acquired k-space:
+
+(a)
+
+(b)
+
+Partition 1:
+
+Partition 2:
+
+Estimated coil sensitivities:
+
+Update
+weights
+
+Unit
+
+Unit
+
+Unit
+
+)
+
+CNN layer
+
+WA(
+
+)
+DC(
+
+Activation layer
+Data consistency layer
+
+(
+
+modReLU
+
+),
+(
+
+modReLU
+
+),
+(
+
+),
+(
+
+modReLU
+
+modReLU
+
+(
+
+),
+
+BCRNN layer
+
+Weighted averaging layer
++
+
+Residual layer
+
++
+
+Fig. 1. An overview of the self-supervised learning scheme of FlowMRI-Net. (a) The acquired k-space data y are randomly partitioned into disjoint sets and .
+Partition is used as input for the neural network with N unrolling units, exploiting spatiotemporal redundancies in bidirectional recurrent neural network (BCRNN)
+and convolutional neural network (CNN) layers (with kernel size k and number of filters f or NV ) and enforcing point-wise data consistency in data consistency (DC)
+layers, which are combined in the weighted averaging (WA) layer. The resulting reconstruction x N is transformed to k-space and compared to the heldout second
+partition y using a normalized L1-L2 loss. (b) The sigmoid (.) of the learnable noise level n (for DC layers) and learnable weight µn (for WA layers) are shown for
+each of the N = 10 unrolling units trained using aortic and cerebrovascular data for different undersampling factors (R). modReLU modified rectified linear unit
+
+parameters ( 10 4 ) compared to the number of data samples per mea­
+surement ( 106 ). Accordingly, the partitioning was randomized for
+each iteration. For the training loss, reconstructed image x N was con­
+verted to k-space y N = E x N = D F Sx N and compared to the left-out
+set y using a point-wise normalized L1-L2 loss [26]:
+
+L (y , y N ) =
+
+yN 2
+
+y
+y
+
++
+
+yN 1
+
+y
+
+2
+
+y
+
+1
+
+.
+
+(CS-LLR). An ablation study was performed to investigate the im­
+portance of FlowMRI-Net’s joint velocity‐encoding reconstruction and
+complex-valued convolutions by including two additional versions of
+FlowMRI-Net: 1) single-encoding reconstruction (randomized each
+iteration) and 2) using real-valued convolutions (real and imaginary
+components added to input feature dimension). The regularizations of
+CS-LLR were optimized using the validation set (Supplementary
+Materials). For testing, all aortic reconstructions were compared re­
+lative to CS-LLR (R = 4 ). Quantitative metrics were computed for the
+systolic phases (here defined as the third to fifth cardiac bin) separately
+and included the normalized peak-systolic root-mean-square error
+(nRMSE ) of the image magnitude:
+
+(7)
+
+This self-supervised loss was optimized using the Adam algorithm [47]
+with a batch size of 1 and a learning rate of 5 × 10 4 with a cosine an­
+nealing to 0 over 50 epochs (equivalent to 5.9 × 10 4 and 6.5 × 10 4 iterations
+for aortic and cerebrovascular data, respectively). All training was per­
+formed using Pytorch 2.3.1 [48] with Pytorch Lightning 2.2.0 [49] on an
+Nvidia Titan RTX GPU with 24 GB memory and a 32-core Intel Xeon Gold
+6130 CPU running at 2.10 GHz with 188 GB memory. For the aortic data,
+the 15 volunteers were split into 9, 1, and 5 for training, validation, and
+testing, respectively. Hyperparameters were optimized using the validation
+set of the aortic data and were kept the same for reconstructions of the
+cerebrovascular data (Supplementary Materials), where only 1 of the 10
+volunteers had a reference acquisition (Section 2.2). Consequently, its 10
+volunteers were split into 9 for training and 1 for testing. FlowVN and
+FlowMRI-Net were trained separately for aortic and cerebrovascular re­
+constructions and for each undersampling factor.
+
+|a
+
+nRMSEm (a, a*) =
+
+a*|2
+,
+|a*|2
+
+(8)
+
+for magnitude images a and a* , the vectorial nRMSE of velocities inside
+a region-of-interest (ROI) in the thoracic aorta:
+i ROI
+
+nRMSE v (u, v ) =
+
+ui
+
+i ROI
+
+vi 2
+vi 2
+
+,
+
+(9)
+
+for vector fields u and v , and the mean directional error (mDirErr ) [51]
+of velocities in the ROI:
+1
+
+mDirErr(u, v ) = |ROI|
+
+2.5. Experiments and evaluation
+
+1
+i ROI
+
+|ui vi |
+ui
+vi
+
+.
+
+(10)
+
+The nRMSEm , nRMSE v , and mDirErr values of the four reconstruc­
+tion methods (CS-LLR and three versions of FlowMRI-Net) were vi­
+sualized using boxplots and their statistical differences were compared
+using non-parametric two-sided Mann-Whitney U tests with a sig­
+nificance level of p 0.05.
+
+The aortic data were reconstructed for two prospective under­
+sampling factors (R = 8 and 16 , with acquisition times of 19 and 7 min
+assuming a heart rate of 60 beats per minute, respectively) using
+FlowMRI-Net and a GPU-accelerated CS using LLR [50] regularization
+4
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+Table 1
+Model complexities, training times, and typical inference times for reconstruction of a NV × NT × NX × NY × NZ
+
+dataset.
+
+Anatomy
+
+Method
+
+Number of parameters
+
+Training time (h)
+
+Inference time (min)
+
+Aorta
+
+CS-LLR
+FlowMRI-Net
+CS-LLR
+FlowMRI-Net
+
+2
+64,099
+2
+64,099
+
+100.6
+129.2
+
+1
+3
+8*
+7
+
+Cerebrovascular
+
+All trainings and inferences were performed on a Nvidia Titan RTX GPU and a 32-core Intel Xeon Gold 6130 CPU. Note that the exact inference times depend on the
+number of cardiac bins (NT ), which in turn depend on the heart rate during acquisition, and, for aortic data, also on the variable number of phase-encodes in AP
+direction (NY )
+CS compressed sensing, LLR locally low rank, GPU graphical processing unit, CPU central processing unit, AP anteroposterior
+The data in Table 1 is straightforward and is self-sufficient
+*
+The four velocity encodings had to be reconstructed separately due to GPU memory limitations
+
+Furthermore, peak velocity curves in the ascending aorta of the 4D
+flow reconstructions were compared to the fully sampled 2D breathhold reference (2D REF) acquisitions with velocity encoding in feethead (FH), right-left (RL), and anteroposterior (AP) direction. The voxel
+with the highest peak velocity in FH direction within an eroded ROI
+was determined for the 4D flow reconstructions and 2D REF in­
+dependently to account for possible spatial misalignment and peak
+velocity curves were computed by extracting the velocities in FH, RL,
+and AP direction at those coordinates over time. Although the number
+of cardiac bins may vary between the 4D flow reconstructions and 2D
+REF due to a difference in heart rate, no temporal interpolation was
+performed for alignment because this would result in undesirable pro­
+longation of systole, which in reality is relatively independent of heart
+rate compared to diastole [52]. The time-dependent 2D cross-sections
+of the ascending aorta were semi-automatically segmented using ITKSNAP’s snake evolution algorithm [53] and the time-dependent 3D
+intra-vessel volumes of the thoracic aorta were automatically seg­
+mented using an in-house 3D nnU-net [54], starting at the sinotubular
+
+junction and excluding the brachiocephalic, left common carotid, and
+left subclavian arteries [55].
+The eight-fold undersampled cerebrovascular data were further re­
+duced using random Gaussian sampling (R = 16 and 24 , with acquisi­
+tion times of 9.5 and 4.75 min assuming a heart rate of 60 beats per
+minute, respectively) and were reconstructed using FlowMRI-Net and
+CS-LLR. Reconstructions were compared to the two-fold undersampling
+GRAPPA reconstruction for the testing set, where the SNR was quan­
+titatively compared for patches placed in homogeneous parts of the
+brainstem and white matter of the image magnitude (apatch ), assuming
+Gaussian noise:
+
+SNR (apatch) = 20 log10
+
+mean (apatch )
+std (apatch )
+
+,
+
+(11)
+
+where std (.) computes the standard deviation. The GRAPPA re­
+construction was rigidly registered to the FlowMRI-Net reconstruction
+using SimpleITK’s 3D Euler transform [56]. The 3D segmentations for
+
+Fig. 2. Comparison of quantitative metrics for aortic reconstructions. Metrics nRMSEm , nRMSEv , and mDirErr are compared for prospective undersampling factors
+R = 8,16 and statistically compared. Statistical significance is denoted using letters, where methods sharing a letter are not statistically significantly different.
+*Separate reconstruction of velocity encodings. **Real-valued convolutions. ***Proposed: joint reconstruction of velocity encodings with complex-valued con­
+volutions. nRMSE normalized peak-systolic root-mean-square error, mDirErr mean directional error, CS compressed sensing, LLR locally low rank
+5
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+Fig. 3. Comparison of reconstruction methods for prospectively undersampled aortic data at peak systole. Image magnitudes (a), absolute image magnitude dif­
+ferences with CS-LLR (R = 4) reconstruction (b), velocity magnitudes (c), and velocity magnitude differences with CS-LLR (R = 4) reconstruction (d) are shown for a
+sagittal slice (XY) at peak systole and an AP column over time (YT). Corresponding slice locations and delineation of the aorta are illustrated with green and blue
+dashed lines, respectively. nRMSE normalized peak-systolic root-mean-square error, CS compressed sensing, LLR locally low rank
+
+the velocity curves of the left and right middle cerebral arteries (LMCA/
+RMCA) at the M1 level, left and right internal carotid arteries (LICA/
+RICA) at C3-C4 level, and left and right posterior cerebral arteries at the
+P2b level were semi-automatically segmented using ITK-SNAP’s snake
+evolution algorithm [53].
+Upon reconstructions, magnitude inhomogeneities were corrected
+using N4ITK bias field correction [57], concomitant fields for the aortic
+data were corrected according to [58], eddy currents were corrected
+using a third-order polynomial fitting to a stationary tissue volume or
+slice using M-estimate SAmple Consensus [59], and velocity aliasings
+were corrected using 4D Laplacian phase unwrapping [60,61].
+
+A comparison of peak velocities in the ascending aorta at the level of the
+right pulmonary artery between the fully sampled 2D REF and CS-LLR and
+FlowMRI-Net reconstructions can be seen in Fig. 4 for undersampling fac­
+tors R = 8 (upper row) and R = 16 (bottom row). The same analysis for
+other test subjects can be found in the Supplementary Materials. In FH di­
+rection, an underestimation is observed for CS-LLR reconstructions at both
+undersampling factors while FlowMRI-Net accurately captures peak flow. In
+RL and AP directions, all three reconstruction methods showcase the correct
+velocity profile, but are relatively noisy.
+Reconstructions of a cerebrovascular acquisition at undersampling
+factors R = 8,16, and 24 can be seen in Fig. 5. Visually, the image
+magnitude of the frame-by-frame reconstructed GRAPPA reference is
+noisier than the CS-LLR and FlowMRI-Net reconstruction at higher
+undersampling factors, which is reflected by the lower SNR, particu­
+larly in the brain stem furthest away from the coils. Undersampling
+artifacts in the form of noise-like structures are prominent in the center
+of the image magnitude for the CS-LLR reconstruction at R =24, with
+visible underestimation of velocity magnitudes at all undersampling
+factors, particularly in the left and right ICA and MCA. In contrast, the
+proposed FlowMRI-Net demonstrates better agreement of velocity
+magnitudes with the reference GRAPPA reconstruction, even up to the
+highest undersampling factor (R = 24). These observations extend to
+the peak velocity curves for the left and right MCA and ICA, as seen in
+Fig. 6, where FlowMRI-Net shows superior agreement with the GRAPPA
+reconstruction compared to CS-LLR, which tends to underestimate peak
+velocity magnitudes. CS-LLR underestimates and FlowMRI-Net over­
+estimates the peak velocity in the left and right PCA at all under­
+sampling factors.
+
+3. Results
+Because FlowMRI-Net is an unrolled network with shared weights
+between unrolling iterations, the total number of learnable parameters
+is relatively low, which is why little data are needed for training
+(Table 1). Although training times are high, it only had to be performed
+once per undersampling factor. Inference times for FlowMRI-Net
+ranged between 3 (aorta) and 7 min (cerebrovascular) on CPU/GPU
+commodity hardware.
+The quantitative metrics for aortic reconstructions are summarized
+in Fig. 2, with similar nRMSE v and mDirErr values for all reconstruc­
+tions at R = 8, but significantly lower values for FlowMRI-Net re­
+constructions at R = 16 with joint reconstruction of segments and
+complex-valued convolutions. Image magnitudes, velocity magnitudes,
+and their errors of an exemplary healthy volunteer are shown at peak
+systole in Fig. 3 for 8-fold and 16-fold prospective undersampling.
+6
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+Fig. 4. Comparison of peak velocity curves in the ascending aorta. CS-LLR, FlowVN, and FlowMRI-Net reconstructions of prospectively undersampled data, and 2D
+reference (REF) from fully sampled data acquired during breath-hold, for feet-head (FH), right-left (RL), and anterior-posterior (AP) directions at different under­
+sampling factors (R). 2D two-dimensional, CS compressed sensing, LLR locally low rank
+
+Fig. 5. Comparison of reconstruction methods for cerebrovascular data for various undersampling factors (R). Image magnitudes (a), where the signal-to-noise ratio
+(SNR) has been computed for patches in the brain stem (green) and white matter (red), and maximum intensity projections of velocity magnitudes (b), with zoomedin sections of the white rectangles on the left middle carotid artery (c) and left and right posterior carotid artery (d). GRAPPA generalized autocalibrating partial
+parallel acquisition, CS compressed sensing, LLR locally low rank
+
+4. Discussion
+
+complex feature representations for the same number of learnable
+parameters [42].
+The superior reconstruction quality of prospectively undersampled
+aortic 4D flow MRI for R = 8 and 16 was demonstrated both quanti­
+tatively (Fig. 2) and qualitatively (Fig. 3), with FlowMRI-Net recovering
+more accurate structural details and hemodynamic features in the
+image magnitudes and velocity magnitudes compared to CS-LLR re­
+constructions. Particularly, the superior recovery of temporal dynamics
+by FlowMRI-Net compared to CS-LLR can be appreciated in the YT
+planes of the image and velocity magnitudes. FlowMRI-Net’s complexvalued convolution and exploitation of redundancies between velocity
+encodings result in improved nRMSE v and mDirErr values for aortic
+reconstructions at R = 16. Moreover, a clear underestimation of velo­
+city magnitudes can be seen during peak systole by CS-LLR, particularly
+
+In this work, FlowMRI-Net has been proposed, showing improved
+reconstruction quality over CS-LLR for aortic 4D flow MRI and de­
+monstrating generalizability for cerebrovascular 4D flow MRI, all
+with clinically feasible reconstruction times. With FlowMRI-Net sev­
+eral features have been introduced: 1) a self-supervised learning
+strategy that does not rely on the availability or quality of an acquired
+reference dataset [27], 2) a memory-efficient learning strategy that
+lowers GPU memory demands 10-fold [22], 3) exploitation of the
+redundancies between velocity encodings, 4) preservation of the
+complex representation of the MRI data using a complex-valued
+network, and 5) recurrent convolutions that effectively propagate
+information across unrolling iterations and time, resulting in more
+7
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+Fig. 6. Comparison of peak velocity curves for different vessels in cerebrovascular reconstructions at different undersampling factors (R). The spatial coordinate with
+peak velocity magnitude is determined based on R = 8 (a) and is traced for R = 16 (b) and R = 24 (c), all showing the left and right middle carotid artery (MCA),
+internal carotid artery (ICA), and posterior carotid artery (PCA).GRAPPA generalized autocalibrating partial parallel acquisition, CS compressed sensing, LLR locally
+low rank
+
+8
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+in the descending aorta where SNR is lower due to the higher distance
+to the coils.
+Compared to the fully sampled 2D breath-hold scans, FlowMRI-Net
+accurately captures peak velocity in FH direction, as opposed to CSLLR, which both underestimate peak velocity (Fig. 4). Velocities in RL
+and AP direction remain noisy, which can be explained by the relatively
+high VENC = 150 cm/s compared to the maximum velocities that occur
+in those two directions for non-pathological flow (vmax < 50 cm/s).
+For cerebrovascular reconstructions, using a two-fold GRAPPA re­
+construction as reference, we showed that FlowMRI-Net resulted in
+improved noise reduction in image magnitudes compared to CS-LLR
+(Fig. 5), while accurately capturing peak velocity magnitudes in the left
+and right MCA and ICA, even up to an undersampling factor of R = 24
+(Fig. 6). The velocities in the left and right PCA remain challenging to
+recover for both CS-LLR and FlowMRI-Net even at R = 8 due to the
+relatively small vessel diameter (2.7 ± 0.04 mm for the P2 segment
+that we considered) [62] compared to the spatial acquisition resolution
+of 0.8 mm × 0.8 mm × 0.8 mm, making flow quantification extremely
+sensitive to noise and partial volume effects, which may explain the
+relatively large under- and overestimation of peak velocities.
+
+contrast gradient-echo sequence with Cartesian sampling. Future work
+could investigate FlowMRI-Net’s generalizability to different sequence
+types, such as phase contrast steady-state free precession [69], and nonCartesian sampling [63,70]. Finally, a larger cohort, including patients,
+should be considered for further validation and proof of generalizability
+to pathological flow dynamics, such as an intracranial aneurysm,
+should be investigated.
+6. Conclusion
+FlowMRI-Net is a generalizable DL-based reconstruction network
+that facilitates reconstruction of highly undersampled 4D flow MRI in
+clinically feasible reconstruction times as exemplarily demonstrated for
+aortic and cerebrovascular applications. Since FlowMRI-Net is compu­
+tationally efficient and does not require a reference for training, it can
+easily be extended to other applications where reference data are not
+available.
+Author contributions
+Marco Piccirelli: Resources, Data curation. Luuk Jacobs: Writing –
+review & editing, Writing – original draft, Visualization, Validation,
+Methodology, Investigation, Formal analysis, Data curation,
+Conceptualization. Sebastian Kozerke: Writing – review & editing,
+Supervision, Resources, Project administration, Methodology, Funding
+acquisition, Formal analysis, Conceptualization. Valery Vishnevskiy:
+Writing – review & editing, Supervision, Methodology, Formal analysis.
+
+5. Limitations
+For the 1-hour aortic reference scan, possible bulk motion and in­
+evitably imperfect periodicity of cardiac and respiratory motion during
+acquisition can be expected to result in artifacts, limiting the strength of
+the validation but in turn also supporting the use of self-supervised
+learning. In the present study, breathing motion during aortic acquisi­
+tions was tracked using the Philips VitalEye camera [35] and only the
+end-expiration state was considered, which reduces imaging efficiency
+and prohibits measurement of respiration-resolved flow dynamics (fivedimensional [5D] flow MRI) [25,63]. Although the respiratory bins can
+be reconstructed separately, future work should investigate motioninformed reconstruction to exploit redundancies between breathing
+states, using learning-based [64] or conventional registration-based
+[65,66] motion estimation. Additionally, FlowMRI-Net was trained per
+undersampling factor in the present study, and improved general­
+izability can be achieved by training a single FlowMRI-Net with DC and
+WA block conditioned on the undersampling factor as with FlowVN
+[20]. Furthermore, considering organ motion, time-resolved sensitivity
+maps may improve reconstruction quality compared to the current
+static maps. Finally, the generalizability to pathological flow dynamics,
+such as for aortic stenoses, should be investigated.
+For the cerebrovascular acquisitions, the CS-like k-space sampling im­
+plemented on the Siemens system was not optimized and may be sub­
+optimal for FlowMRI-Net. In brief, the sampling pattern has non-random
+patterns that cause higher lateral peaks in the corresponding point-spread
+function (i.e., higher coherence) compared to truly pseudo-random sam­
+pling, resulting in structured undersampling artifacts that are undesirable in
+our context [11]. Moreover, the corners of k-space, which are less critical,
+were sampled relatively densely; a proper elliptical shutter can increase
+imaging efficiency. Furthermore, it is currently unclear whether incoherent/
+complementary sampling between velocity‐encodings is desirable for
+FlowMRI-Net reconstructions. Namely, such incoherence may be beneficial
+when exploiting redundancies between velocity encodings for the joint re­
+construction [38]. On the other hand, coherence may be beneficial because
+any undersampling artifacts that remain after reconstruction would be the
+same for the velocity encodings and hence would disappear when com­
+puting phase differences. Future work should investigate a more optimal
+sampling pattern, possibly incorporating it in the optimization loop for an
+anatomy-specific sampling [67,68]. Similarly, the uniform random parti­
+tioning, as recommended for multi-mask SSDU [27], and its ratio have not
+been thoroughly investigated here and may be suboptimal.
+Although flow dynamics, physiological motion, SNR, field strength,
+and scanner model differed between cerebrovascular and aortic 4D flow
+acquisitions, both applications employed a four-point referenced phase-
+
+Availability of data and materials
+The implementation code, data, and pre-trained weights are avail­
+able at https://gitlab.ethz.ch/ibt-cmr/publications/flowmri_net.
+Declaration of competing interests
+The authors declare that they have no known competing financial
+interests or personal relationships that could have appeared to influ­
+ence the work reported in this paper.
+Acknowledgements
+The authors would like to acknowledge financial support through a
+Personalized Health Related Technology (PHRT) grant of the ETH do­
+main. The provision of the flow WIP package and corresponding sup­
+port by Drs. Constantin von Deuster, Markus Klarhoefer, and Daniel
+Giese (Siemens Healthineers) are gratefully acknowledged as well as
+support by Drs. Patrick Thurner and Zsolt Kulcsar of the Department of
+Neuroradiology at the University Hospital Zurich.
+Appendix A. Supporting information
+Supplementary data associated with this article can be found in the
+online version at doi:10.1016/j.jocmr.2025.101913.
+References
+[1] Markl M, Frydrychowicz A, Kozerke S, Hope M, Wieben O. 4D flow MRI. J Magn
+Reson Imaging 2012;36(5):1015–36. https://doi.org/10.1002/jmri.23632.
+[2] Frydrychowicz A, Stalder AF, Russe MF, Bock J, Bauer S, Harloff A, et al. Threedimensional analysis of segmental wall shear stress in the aorta by flow-sensitive
+four-dimensional-MRI. J Magn Reson Imaging 2009;30(1):77–84. https://doi.org/
+10.1002/jmri.21790.
+[3] Bock J, Frydrychowicz A, Lorenz R, Hirtler D, Barker AJ, Johnson KM, et al. In vivo
+noninvasive 4D pressure difference mapping in the human aorta: Phantom com­
+parison and application in healthy volunteers and patients. Magn Reson Med
+2011;66(4):1079–88. https://doi.org/10.1002/mrm.22907.
+[4] Markl M, Wallis W, Brendecke S, Simon J, Frydrychowicz A, Harloff A. Estimation
+of global aortic pulse wave velocity by flow-sensitive 4D MRI. Magn Reson Med
+2010;63(6):1575–82. https://doi.org/10.1002/mrm.22353.
+9
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+[5] Markl M, Schnell S, Wu C, Bollache E, Jarvis K, Barker AJ, et al. Advanced flow MRI:
+emerging techniques and applications. Clin Radiol 2016;71(8):779–95. https://doi.
+org/10.1016/j.crad.2016.01.011.
+[6] Dyverfeldt P, Bissell AJ, Barker AJ, Bolger AF, Carlhäll C-J, Ebbers T, et al. 4D flow
+cardiovascular magnetic resonance consensus statement. J Cardiovasc Magn Reson
+Off J Soc Cardiovasc Magn Reson 2015;17:72. https://doi.org/10.1186/s12968015-0174-5.
+[7] Bissell MM, Raimondi F, Ait Ali L, Allen BD, Barker AJ, Bolger A, et al. 4D Flow
+cardiovascular magnetic resonance consensus statement: 2023 update. J Cardiovasc
+Magn Reson 2023;25(1):40. https://doi.org/10.1186/s12968-023-00942-z.
+[8] Pruessmann KP, Weiger M, Scheidegger MB, Boesiger P. SENSE: sensitivity en­
+coding for fast MRI. Magn Reson Med 1999;42(5):952–62. https://doi.org/10.
+1002/(SICI)1522-2594(199911)42:5<952::AID-MRM16>3.0.CO;2-S.
+[9] Griswold MA, Jakob PM, Heidemann RM, Nittka M, Jellus V, Wang J, et al.
+Generalized autocalibrating partially parallel acquisitions (GRAPPA). Magn Reson
+Med 2002;47(6):1202–10. https://doi.org/10.1002/mrm.10171.
+[10] Sodickson DK, Manning WJ. Simultaneous acquisition of spatial harmonics
+(SMASH): fast imaging with radiofrequency coil arrays. Magn Reson Med
+1997;38(4):591–603. https://doi.org/10.1002/mrm.1910380414.
+[11] Lustig M, Donoho D, Pauly JM. Sparse MRI: the application of compressed sensing
+for rapid MR imaging. Magn Reson Med 2007;58(6):1182–95. https://doi.org/10.
+1002/mrm.21391.
+[12] Tsao J, Boesiger P, Pruessmann KP. k-t BLAST and k-t SENSE: dynamic MRI with
+high frame rate exploiting spatiotemporal correlations. Magn Reson Med
+2003;50(5):1031–42. https://doi.org/10.1002/mrm.10611.
+[13] Pedersen H, Kozerke S, Ringgaard S, Nehrke K, Kim WY. k-t PCA: temporally
+constrained k-t BLAST reconstruction using principal component analysis. Magn
+Reson Med 2009;62(3):706–16. https://doi.org/10.1002/mrm.22052.
+[14] Stadlbauer A, van der Riet W, Crelier G, Salomonowitz E. Accelerated time-resolved
+three-dimensional MR velocity mapping of blood flow patterns in the aorta using
+SENSE and k-t BLAST. Eur J Radiol 2010;75(1):e15–21. https://doi.org/10.1016/j.
+ejrad.2009.06.009.
+[15] Giese D, Schaeffter T, Kozerke S. Highly undersampled phase-contrast flow mea­
+surements using compartment-based k–t principal component analysis. Magn Reson
+Med 2013;69(2):434–43. https://doi.org/10.1002/mrm.24273.
+[16] Liang D, Cheng J, Ke Z, Ying L. Deep MRI reconstruction: unrolled optimization
+algorithms meet neural networks. July 26, 2019, arXiv: arXiv:1907.11711. doi:10.
+48550/arXiv.1907.11711.
+[17] Zhu B, Liu JZ, Cauley SF, Rosen BR, Rosen MS. Image reconstruction by domaintransform manifold learning. Nature 2018;555(7697):487–92. https://doi.org/10.
+1038/nature25988.
+[18] Hammernik K, Klatzer T, Kobler E, Recht MP, Sodickson DK, Pock T, et al.,
+“Learning a Variational Network for Reconstruction of Accelerated MRI Data,” Apr.
+03, 2017, arXiv: arXiv:1704.00447. Accessed: Oct. 17, 2022. [Online]. Available:
+http://arxiv.org/abs/1704.00447.
+[19] Hammernik K, Küstner T, Yaman B, Huang Z, Rueckert D, Knoll F, et al. PhysicsDriven Deep Learning for Computational Magnetic Resonance Imaging: Combining
+physics and machine learning for improved medical imaging. IEEE Signal Process.
+Mag. 2023;40(1):98–114. https://doi.org/10.1109/MSP.2022.3215288.
+[20] Vishnevskiy V, Walheim J, Kozerke S. Deep variational network for rapid 4D flow
+MRI reconstruction. Nat Mach Intell 2020;2(4):4. https://doi.org/10.1038/s42256020-0165-6.
+[21] Kellman M, Zhang K, Markley E, Tamir J, Bostan E, Lustig M, et al. MemoryEfficient Learning for Large-Scale Computational Imaging. IEEE Trans Comput
+Imaging 2020;6:1403–14. https://doi.org/10.1109/TCI.2020.3025735.
+[22] Griewank A, Walther A. Algorithm 799: revolve: an implementation of
+checkpointing for the reverse or adjoint mode of computational differentiation.
+ACM Trans Math Softw 2000;26(1):19–45. https://doi.org/10.1145/347837.
+347846.
+[23] Callaghan FM, Kozor R, Sherrah AG, Vallely M, Celermajer D, Figtree GA, et al. Use
+of multi-velocity encoding 4D flow MRI to improve quantification of flow patterns
+in the aorta. J Magn Reson Imaging 2016;43(2):352–63. https://doi.org/10.1002/
+jmri.24991.
+[24] Schnell S, Ansari SA, Wu C, Garcia J, Murphy IG, Rahman OA, et al. Accelerated
+dual-venc 4D flow MRI for neurovascular applications. J Magn Reson Imaging
+2017;46(1):102–14. https://doi.org/10.1002/jmri.25595.
+[25] Walheim J, Dillinger H, Kozerke S. Multipoint 5D flow cardiovascular magnetic
+resonance - accelerated cardiac- and respiratory-motion resolved mapping of mean
+and turbulent velocities. J Cardiovasc Magn Reson 2019;21(1):42. https://doi.org/
+10.1186/s12968-019-0549-0.
+[26] Yaman B, Hosseini SAH, Moeller S, Ellermann J, Uğurbil K, Akçakaya M. Self-su­
+pervised learning of physics-guided reconstruction neural networks without fully
+sampled reference data. Magn Reson Med 2020;84(6):3172–91. https://doi.org/10.
+1002/mrm.28378.
+[27] Yaman B, Gu H, Hosseini SAH, Demirel OB, Moeller S, Ellermann J, et al. ulti-mask
+self-supervised learning for physics-guided neural networks in highly accelerated
+magnetic resonance imaging. NMR Biomed 2022.
+[28] Acar M, Çukur T, Öksüz İ. Self-supervised dynamic MRI reconstruction. In: Haq N,
+Johnson P, Maier A, Würfl T, Yoo J, editors. Machine Learning for Medical Image
+Reconstruction Cham: Springer International Publishing; 2021. p. 35–44. https://
+doi.org/10.1007/978-3-030-88552-6_4.
+[29] Blumenthal M, Fantinato C, Unterberg-Buchwald C, Haltmeier M, Wang X, Uecker
+M. Self-supervised learning for improved calibrationless radial MRI with NLINVNet. Magn Reson Med 2024;92(6):2447–63. https://doi.org/10.1002/mrm.30234.
+[30] Demirel OB, Yaman B, Shenoy C, Moeller S, Weingärtner S, Akçakaya M. Signal
+intensity informed multi-coil encoding operator for physics-guided deep learning
+
+reconstruction of highly accelerated myocardial perfusion CMR. Magn Reson Med
+2023;89(1):308–21. https://doi.org/10.1002/mrm.29453.
+[31] Yaman B, Shenoy C, Deng Z, Moeller S, El-Rewaidy H, Nezafat R, et al., “SelfSupervised Physics-Guided Deep Learning Reconstruction for High-Resolution 3D
+LGE CMR,” in 2021 IEEE 18th International Symposium on Biomedical Imaging (ISBI),
+Apr. 2021, pp. 100–104. http://doi.org/10.1109/ISBI48211.2021.9434054.
+[32] Pelc NJ, Bernstein MA, Shimakawa A, Glover GH. Encoding strategies for threedirection phase-contrast MR imaging of flow. J Magn Reson Imaging
+1991;1(4):405–13. https://doi.org/10.1002/jmri.1880010404.
+[33] Duan J, Schlemper J, Qin C, Ouyang C, Bai W, Biffi C, et al. VS-Net: Variable
+Splitting Network for Accelerated Parallel MRI Reconstruction. In: Shen D, Liu T,
+Peters TM, Staib JLH, Essert C, Zhou S, Yap P-T, Khan A, editors. Medical Image
+Computing and Computer Assisted Intervention – MICCAI 2019. Cham: Springer
+International Publishing; 2019.
+[34] Jacobs L, Piccirelli M, Vishnevskiy V, Kozerke S. FlowMRI-Net dataset, for aortic
+and cerebrovascular 4D flow MRI. ETH Zurich 2025. doi:10.3929/ethz-b000705347.
+[35] Gottwald LM. Retrospective camera-based respiratory binning for 4D flow MRI – a
+comparison with liver navigator and self-gating. http://archive.ismrm.org/2020/
+1330.html (accessed January 11, 2021).
+[36] Ehses P. pehses/twixtools. Python; May 17, 2024. https://github.com/pehses/
+twixtools〉 (accessed June 2, 2024).
+[37] Uecker M, Tamir JI, Ong F, Lustig M. The BART toolbox for computational magnetic
+resonance imaging. Proceedings of the International Society for Magnetic
+Resonance in Medicine; 2016, p. 1.
+[38] Polak D, Cauley S, Bilgic B, Gong E, Bachert P, Adalsteinsson E, et al. Joint multicontrast variational network reconstruction (jVN) with application to rapid 2D and
+3D imaging. Magn Reson Med 2020;84(3):1456–69. https://doi.org/10.1002/mrm.
+28219.
+[39] Cole E, Cheng J, Pauly J, Vasanawala S. Analysis of deep complex-valued con­
+volutional neural networks for MRI reconstruction and phase-focused
+applications. Magn Reson Med 2021;86(2):1093–109. https://doi.org/10.1002/
+mrm.28733.
+[40] Roberts GS, Hoffman CA, Rivera-Rivera LA, Berman SE, Eisenmenger LB, Wieben O.
+Automated hemodynamic assessment for cranial 4D flow MRI. Magn Reson Imaging
+2023;97:46–55. https://doi.org/10.1016/j.mri.2022.12.016.
+[41] Bernstein MA, Ikezaki Y. Comparison of phase-difference and complex-difference
+processing in phase-contrast MR angiography. J Magn Reson Imaging
+1991;1(6):725–9. https://doi.org/10.1002/jmri.1880010620.
+[42] Qin C, Schlemper J, Caballero J, Price AN, Hajnal JV, Rueckert D. Convolutional
+recurrent neural networks for dynamic MR image eeconstruction. IEEE Trans Med
+Imaging 2019;38(1):280–90. https://doi.org/10.1109/TMI.2018.2863670.
+[43] Glorot X, Bordes A, Bengio Y. Deep sparse rectifier neural networks. Proceedings of
+the Fourteenth International Conference on Artificial Intelligence and Statistics,
+JMLR Workshop and Conference Proceedings, June 2011, pp. 315–323. https://
+proceedings.mlr.press/v15/glorot11a.html (accessed June 18, 2024).
+[44] Arjovsky M, Shah A, Bengio Y. Unitary evolution recurrent neural networks.
+Proceedings of the 33rd International Conference on Machine Learning, PMLR;
+June 2016, pp. 1120–1128. https://proceedings.mlr.press/v48/arjovsky16.html
+(accessed June 18, 2024).
+[45] Rhu M, Gimelshein N, Clemons J, Zulfiqar A, Keckler SW. vDNN: virtualized deep
+neural networks for scalable, memory-efficient neural network design. 2016 49th
+Annual IEEE/ACM International Symposium on Microarchitecture (MICRO); 2016,
+pp. 1–13. 10.1109/MICRO.2016.7783721.
+[46] Shorten C, Khoshgoftaar TM. A survey on image data augmentation for deep
+learning. J Big Data 2019;6(1):60. https://doi.org/10.1186/s40537-019-0197-0.
+[47] Kingma DP, Ba J. Adam: a method for stochastic optimization. January 29, 2017,
+arXiv: arXiv:1412.6980. doi: 10.48550/arXiv.1412.6980.
+[48] Paszke A, Gross S, Massa F, Lerer A, Bradbury J, Chanan G, et al., “PyTorch: An
+Imperative Style, High-Performance Deep Learning Library,” in Advances in Neural
+Information Processing Systems, Curran Associates, Inc., 2019. Accessed: Jun. 19,
+2024. [Online]. Available: https://proceedings.neurips.cc/paper/2019/hash/
+bdbca288fee7f92f2bfa9f7012727740-Abstract.html.
+[49] Falcon W, The PyTorch Lightning team. PyTorch Lightning; March 2019. doi: 10.
+5281/zenodo.3828935.
+[50] Zhang T, Pauly JM, Levesque IR. Accelerating parameter mapping with a locally
+low rank constraint. Magn Reson Med 2015;73(2):655–61. https://doi.org/10.
+1002/mrm.25161.
+[51] Santelli C, Loecher M, Busch J, Wieben O, Schaeffter T, Kozerke S. Accelerating 4D
+flow MRI by exploiting vector field divergence regularization. Magn Reson Med
+2016;75(1):115–25. https://doi.org/10.1002/mrm.25563.
+[52] Bombardini T, Gemignani V, Bianchini E, Venneri L, Petersen C, Pasanisi E, et al.
+Diastolic time – frequency relation in the stress echo lab: filling timing and flow at
+different heart rates. Cardiovasc Ultrasound 2008;6(1):15. https://doi.org/10.
+1186/1476-7120-6-15.
+[53] Yushkevich PA, Piven J, Hazlett HC, Smith RG, Ho S, Gee JC, et al. User-guided 3D
+active contour segmentation of anatomical structures: Significantly improved effi­
+ciency and reliability. NeuroImage Jul. 2006;31(3):1116–28. https://doi.org/10.
+1016/j.neuroimage.2006.01.015.
+[54] Isensee F, Jaeger PF, Kohl SA, Petersen J, Maier-Hein KH. nnU-Net: a self-config­
+uring method for deep learning-based biomedical image segmentation. Nat
+Methods 2021;18(2):203–11.
+[55] Liu X, Pu F, Fan Y, Deng X, Li D, Li S. A numerical study on the flow of blood and the
+transport of LDL in the human aorta: the physiological significance of the helical
+flow in the aortic arch. Am J Physiol Heart Circ Physiol 2009;297(1):H163–70.
+https://doi.org/10.1152/ajpheart.00266.2009.
+10
+
+L. Jacobs, M. Piccirelli, V. Vishnevskiy et al.
+
+Journal of Cardiovascular Magnetic Resonance 27 (2025) 101913
+
+[56] Lowekamp BC, Chen DT, Ibáñez L, Blezek D. The design of SimpleITK. Front
+Neuroinformatics 2013;7:45.
+[57] Tustison NJ, Avants BB, Cook PA, Zheng Y, Egan A, Yushkevich PA, et al. N4ITK:
+Improved N3 Bias Correction. IEEE Trans Med Imaging 2010;29(6):1310–20.
+https://doi.org/10.1109/TMI.2010.2046908.
+[58] Bernstein MA, Zhou XJ, Polzin JA, King KF, Ganin A, Pelc NJ, et al., “Concomitant
+gradient terms in phase contrast MR: Analysis and correction”, doi: 10.1002/mrm.
+1910390218.
+[59] Fischer C, Wetzl J, Schaeffter T, Giese D. Fully automated background phase
+correction using M-estimate SAmple consensus (MSAC)—application to 2D
+and 4D flow. Magn Reson Med 2022;88(6):2709–17. https://doi.org/10.1002/
+mrm.29363.
+[60] Loecher M, Schrauben E, Johnson KM, Wieben O. Phase unwrapping in 4D MR flow
+with a 4D single-step laplacian algorithm. J Magn Reson Imaging
+2016;43(4):833–42. https://doi.org/10.1002/jmri.25045.
+[61] Dirix P, Jacobs L, Kozerke S. 4Dflow-unwrap: a collection of python-based phase
+unwrapping algorithms. Presented at the International Society for Magnetic
+Resonance in Medicine, Singapore; May 2024.
+[62] Gunnal SA, Farooqui MS, Wabale RN. Study of posterior cerebral artery in human
+cadaveric brain. Anat Res Int 2015;2015:681903. https://doi.org/10.1155/2015/
+681903.
+[63] Ma LE, Yerly J, Piccini D, Di Sopra L, Roy CW, Carr JC, et al. 5D Flow MRI: A Fully
+Self-gated, Free-running Framework for Cardiac and Respiratory Motion–resolved
+
+3D Hemodynamics. Radiol Cardiothorac Imaging 2020;2(6):e200219. https://doi.
+org/10.1148/ryct.2020200219.
+[64] Pan J, Huang W, Rueckert D, Küstner T, Hammernik K. Motion-compensated MR
+CINE reconstruction with reconstruction-driven motion estimation. IEEE Trans Med
+Imaging 2024;43(7):2420–33. https://doi.org/10.1109/TMI.2024.3364504.
+[65] Batchelor PG, Atkinson D, Irarrazaval P, Hill DLG, Hajnal J, Larkman D. Matrix
+description of general motion correction applied to multishot images. Magn Reson
+Med 2005;54(5):1273–80. https://doi.org/10.1002/mrm.20656.
+[66] Vishnevskiy V, Gass T, Szekely G, Tanner C, Goksel O. Isotropic total variation
+regularization of displacements in parametric image registration. IEEE Trans Med
+Imaging 2017;36(2):385–95. https://doi.org/10.1109/TMI.2016.2610583.
+[67] Aggarwal HK, Jacob M. J-MoDL: joint model-based deep learning for optimized
+sampling and reconstruction. IEEE J Sel Top Signal Process 2020;14(6):1151–62.
+https://doi.org/10.1109/JSTSP.2020.3004094.
+[68] Bahadir CD, Wang AQ, Dalca AV, Sabuncu MR. Deep-learning-based optimization
+of the under-sampling pattern in MRI. IEEE Trans Comput Imaging
+2020;6:1139–52. https://doi.org/10.1109/TCI.2020.3006727.
+[69] Rolf MP, Hofman MBM, Kuijer JPA, van Rossum AC, Heethaar RM. 3D velocity
+quantification in the heart: Improvements by 3D PC-SSFP. J Magn Reson Imaging
+2009;30(5):947–55. https://doi.org/10.1002/jmri.21933.
+[70] Gu T, Korosec FR, Block WF, Fain SB, Turk Q, Lum D, et al. PC VIPR: A High-Speed
+3D Phase-Contrast Method for Flow Quantification and High-Resolution
+Angiography. Am J Neuroradiol. 2005;26(4):743–9.
+
+11
+
+

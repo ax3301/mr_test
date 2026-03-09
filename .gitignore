@@ -1,0 +1,45 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Large data files
+*.zarr/
+*.zarr
+*.npy
+*.mat
+*.nii
+*.nii.gz
+*.h5
+*.hdf5
+
+# Model weights & checkpoints
+*.ckpt
+*.pth
+*.pt
+*.pkl
+
+# Results / outputs
+results/
+gifs/
+lightning_logs/
+nohup.out
+
+# GIFs
+*.gif
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+
+# Paper PDFs (large)
+*.pdf
